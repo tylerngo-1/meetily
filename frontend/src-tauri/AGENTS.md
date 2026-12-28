@@ -64,12 +64,13 @@ Dead files are listed in the root `AGENTS.md` (rule 3). Search results inside th
 
 - Use the `log` crate (`log::info!`, ...; `api.rs` aliases them as `log_info!` etc.). No `println!`.
 - In hot paths (audio callbacks, pipeline, transcription loops) use `perf_debug!` / `perf_trace!`
-  (compiled out in release). Aggregate per-chunk metrics with `AudioMetricsBatcher`
-  (`audio/batch_processor.rs`) instead of logging every chunk; rate-limit repeated warnings.
-- Only `info` and above print today, even in dev; `RUST_LOG` is overridden in `main.rs` (TD-32).
+  (compiled out in release). Count per-chunk events and log one summary (see `emit_log_summary` in
+  `audio/pipeline.rs`) instead of logging every chunk; rate-limit repeated warnings.
+- Dev builds log `app_lib` at `debug`, release builds at `info` (`debug` with `MEETILY_DEBUG_LOG=1`).
+  `RUST_LOG` has no effect. Logs are also written to files.
   Setup and full rules: [docs/development/logging.md](../../docs/development/logging.md).
-- Do not add logs that contain transcript text, audio content or API keys at `info` or above
-  (logs end up in bug reports). Some existing code still logs transcript text (TD-18).
+- Do not add logs that contain transcript text, audio content or API keys at any level
+  (logs end up in bug reports).
 
 ## Config files
 

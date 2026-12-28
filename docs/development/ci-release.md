@@ -34,10 +34,10 @@ Windows settings must not be changed separately. For building on your own machin
 | Build and Test - DevTest (`build-devtest.yml`) | `sign-build` (off), `upload-artifacts` (on) | macOS arm64; Windows x64; Ubuntu 22.04 (deb); Ubuntu 24.04 (AppImage, rpm) | Windows `vulkan`, Linux `openblas`, macOS default | macOS `metal`, Windows `vulkan`, Linux CPU | `meetily-devtest-<platform>-<target>-<version>`, 14 days |
 | Build and Test - macOS (`build-macos.yml`) | `build-type` debug/release (release), `sign-build` (on), `upload-artifacts` (on) | macOS arm64 (dmg, app) | default | `metal` | `meetily-macos-aarch64-<profile>-<version>`, 30 days |
 | Build and Test - Windows (`build-windows.yml`) | `build-type` (release), `sign-build` (on), `test-signing` (off), `upload-artifacts` (on) | Windows x64 (msi, nsis) | `vulkan` | CPU | `meetily-windows-x64-<profile>-<version>`, 30 days |
-| Build and Test - Linux (`build-linux.yml`) | `build-type` (release), `ubuntu-version` 22.04/24.04 (22.04), `bundle-type` deb/appimage/rpm/all (all), `sign-build` (on), `upload-artifacts` (on) | Ubuntu | `openblas` | CPU | `meetily-linux-<ubuntu>-x64-<profile>-<version>`, 30 days |
-| Build Test (`build-test.yml`) | none; signing is always on | macOS arm64, Windows x64, Ubuntu 22.04 (deb), Ubuntu 24.04 (AppImage, rpm) | via `build.yml` | via `build.yml` | `meetily-test-...` (no version in the name), 30 days |
-| Release (`release.yml`) | none; signing is always on | macOS arm64, Windows x64 (no Linux) | via `build.yml` | via `build.yml` | Uploaded to a draft GitHub release |
-| Build (`build.yml`) | Called by other workflows only (`workflow_call`) | Any | Windows `vulkan`, Linux `openblas`, macOS default | macOS `metal`, Windows and Linux CPU | `<asset-prefix>-<target>` (Linux: `<asset-prefix>-<platform>-<target>`), 30 days |
+| Build and Test - Linux (`build-linux.yml`) | `build-type` (release), `ubuntu-version` 22.04/24.04 (22.04), `bundle-type` deb/appimage/rpm/all (all), `sign-build` (on), `upload-artifacts` (on) | Ubuntu | `openblas` | CPU | `meetily-linux-<ubuntu>-x64-<profile>-<version>`, 30 days. With `release-clone` (off) it ignores the other inputs and builds the release deb and AppImage through `build.yml` |
+| Build Test (`build-test.yml`) | none; signing is always on | macOS arm64, Windows x64, Ubuntu 22.04 (deb, AppImage) | via `build.yml` | via `build.yml` | `meetily-test-...` (no version in the name), 30 days |
+| Release (`release.yml`) | none; signing is always on | macOS arm64, Windows x64, Ubuntu 22.04 (deb, AppImage) | via `build.yml` | via `build.yml` | Uploaded to a draft GitHub release |
+| Build (`build.yml`) | Called by other workflows only (`workflow_call`) | Any | Windows and Linux `vulkan`, macOS default | macOS `metal`, Linux `vulkan`, Windows CPU | `<asset-prefix>-<target>` (Linux: `<asset-prefix>-<platform>-<target>`), 30 days |
 | Validation Check (`pr-main-check.yml`) | none | Ubuntu, no build | | | Prints the version and branch; warns if the version is not `X.Y.Z` |
 
 - "macOS default" means no extra feature: on macOS `whisper-rs` always gets Metal and CoreML
@@ -50,6 +50,8 @@ Windows settings must not be changed separately. For building on your own machin
   25-30 minutes unsigned, 35-45 minutes signed.
 - With signing on, macOS builds are signed and notarized and checked with `codesign` and `spctl`;
   Windows installers are signed with DigiCert KeyLocker and checked with `Get-AuthenticodeSignature`.
+- All workflows that build pin Rust 1.99.1 (1.100 breaks `tauri-build` and `ort-sys`) and build
+  `llama-helper` with `CMAKE_DISABLE_FIND_PACKAGE_OpenSSL=TRUE`.
 - All workflows that build use Node 20 and pnpm 9.15.9 and install with `pnpm install --frozen-lockfile`.
 - To run one: GitHub → **Actions** → pick the workflow → **Run workflow** → choose the branch and inputs.
 
@@ -72,10 +74,10 @@ for that platform (and in `build-devtest.yml`); they do not share code.
 |---|---|---|
 | macOS | Metal and CoreML (always on for macOS builds; no feature flag) | Apple Silicon |
 | Windows | Vulkan (`--features vulkan`) | AVX2-capable x64 CPU; AVX-512 disabled ([below](#windows-portability-keep-as-a-unit)) |
-| Linux | OpenBLAS on CPU (`--features openblas`) | Source-build configuration |
+| Linux | Vulkan in `build.yml` (`--features vulkan`); OpenBLAS on CPU in `build-devtest.yml` and `build-linux.yml` | `build.yml`: x86-64-v2 CPU, glibc 2.35 or newer; others: source-build configuration |
 
 - Windows packages never select CUDA; CUDA needs NVIDIA hardware, the CUDA toolkit and a source build.
-- Linux CI uses OpenBLAS because GitHub's Linux runners have no GPU. Local Linux builds should use
+- Local Linux builds should use
   the backend that matches their own hardware and SDKs ([building.md](building.md#5-gpu-setup-linux-and-windows)).
 - The Vulkan SDK is a native build prerequisite; `pnpm install` does not install it.
 
@@ -84,17 +86,16 @@ for that platform (and in `build-devtest.yml`); they do not share code.
 `release.yml`:
 
 1. Reads the version from `frontend/src-tauri/tauri.conf.json`. If tag `v<version>` does not exist
-   it uses `<version>`; otherwise it uses the next free `<version>.N` (`0.4.1` → `0.4.1.1` →
-   `0.4.1.2`, up to `.100`, after which the job fails until `tauri.conf.json` is bumped).
+   it uses `<version>`; otherwise the job fails until the version is bumped.
 2. Creates a **draft** GitHub release with that tag.
-3. Builds macOS and Windows through `build.yml` with signing on; `tauri-action` uploads the
-   installers, updater bundles, `.sig` files and `latest.json` to the draft.
-4. Prints a summary. Uploading `latest.json` to `s3://meetily-updates/latest.json` is a manual step.
+3. Builds macOS, Windows and Linux through `build.yml` with signing on and uploads the installers,
+   updater bundles and `.sig` files to the draft.
+4. `validate-release` downloads the assets, checks that each expected one exists once, verifies the
+   signatures and uploads `latest.json`.
+5. Prints a summary. Uploading `latest.json` to `s3://meetily-updates/latest.json` is a manual step.
 
-- The `.N` suffix only names the tag and release. `build.yml` reads the version from
-  `tauri.conf.json` and does not change it, so the app in `v0.4.1.1` still reports `0.4.1`.
 - Release outputs: macOS DMG, `.app.tar.gz` (updater) and `.sig`; Windows MSI and NSIS installers
-  (signed) and `.sig` files; `latest.json`. Linux is not released; use `build-linux.yml`.
+  (signed) and `.sig` files; Linux deb and AppImage and `.sig` files; `latest.json`.
 - Windows MSI needs a numeric version: use `0.1.3`, not `0.1.2-pro-trial`.
 
 ### Testing updates locally
@@ -120,6 +121,7 @@ This fork has none of these. Which ones a run needs:
 | `SM_HOST`, `SM_API_KEY`, `SM_CLIENT_CERT_FILE_B64`, `SM_CLIENT_CERT_PASSWORD`, `SM_CODE_SIGNING_CERT_SHA1_HASH` | Windows with signing on (DigiCert KeyLocker) |
 | `MEETILY_RSA_PUBLIC_KEY`, `SUPABASE_URL`, `SUPABASE_ANON_KEY` | Never: passed to the build, but no code reads them (TD-31) |
 | `GITHUB_TOKEN` | Provided by GitHub |
+| `MEETILY_DOODLE_URL` (repository variable, not a secret) | Never required: address of the seasonal sidebar icon. Unset, as in this fork, means the app fetches no icon |
 
 Signing adds roughly 10-15 minutes per run (upstream's estimate).
 

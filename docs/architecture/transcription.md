@@ -12,7 +12,7 @@ How speech segments become transcript text, locally, with Whisper or Parakeet. P
 | Config provider id | `localWhisper` | `parakeet` |
 | Models | `tiny`, `base`, `small`, `medium`, `large-v3-turbo`, `large-v3` (`ggml-*.bin`) | `parakeet-tdt-0.6b-v3-int8` (~670 MB), `parakeet-tdt-0.6b-v2-int8` (~661 MB) |
 | Default model | `large-v3-turbo` (`config.rs`) | `parakeet-tdt-0.6b-v3-int8` (`config.rs`) |
-| Download source | Hugging Face `ggerganov/whisper.cpp` | v3: upstream's mirror (`meetily.towardsgeneralintelligence.com`); v2: Hugging Face `istupakov/...-onnx` |
+| Download source | Hugging Face `ggerganov/whisper.cpp` | v2 and v3: upstream's Hugging Face buckets (`huggingface.co/buckets/zackriya/parakeet-tdt-0.6b-v{2,3}-onnx-bucket`) |
 | Language | Auto-detect, auto-detect + translate to English, or a chosen language | Auto-detect only |
 | GPU | Metal/CoreML (macOS), CUDA, Vulkan, ROCm, OpenBLAS via Cargo features; decided at load time | ONNX Runtime (CPU) |
 
@@ -95,6 +95,6 @@ never calls (TD-20). Do not build on them without discussing it first.
 ## Changing transcription safely
 
 - Engine calls run off the audio thread, but the worker is on the live path: no blocking I/O, and
-  no transcript text in `info!` logs (TD-18).
+  no transcript text in `info!` logs (they are written to log files).
 - Keep output order: anything that parallelizes the worker must still emit by `sequence_id` order.
 - Test both engines, with `auto` and a fixed language, live and via import.

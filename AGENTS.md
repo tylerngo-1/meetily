@@ -54,8 +54,8 @@ pnpm run dev                     # Next.js UI only, http://localhost:3118; every
   The first Rust build also downloads `ffmpeg` (`build.rs`), so it needs network access.
 - **GPU:** `TAURI_GPU_FEATURE=<feature> pnpm run tauri:dev` forces a backend; `none` forces CPU.
   Explicit scripts also exist: `pnpm run tauri:dev:<feature>` for `cpu|metal|coreml|cuda|vulkan|hipblas|openblas`.
-- **Logs:** Rust logs print to the `tauri:dev` terminal, `info` and above only; `RUST_LOG` currently
-  has no effect (TD-32). Details: [docs/development/logging.md](docs/development/logging.md).
+- **Logs:** dev builds log `debug` and above to the `tauri:dev` terminal and to `logs-dev/` in the dev
+  app's data folder; `RUST_LOG` has no effect. Details: [docs/development/logging.md](docs/development/logging.md).
 - Dev builds use the app identifier `com.meetily.ai.dev` and their own data folder, so they do not
   touch the installed app's data, except custom summary templates and notification settings,
   which both apps share (TD-15).

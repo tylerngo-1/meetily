@@ -29,9 +29,15 @@ sudo apt install build-essential cmake git \
   libasound2-dev libopenblas-dev libx11-dev libxtst-dev libxrandr-dev
 ```
 
+System audio on Linux needs a running PulseAudio-compatible server: PulseAudio, or PipeWire with
+`pipewire-pulse` (`pipewire-pulseaudio` on Fedora). PipeWire alone is not enough.
+
 Fedora (`sudo dnf install gcc-c++ cmake git`) and Arch (`sudo pacman -S base-devel cmake git`) need
 the equivalent WebKitGTK 4.1, AppIndicator, librsvg and ALSA development packages; see Tauri's
 [Linux prerequisites](https://v2.tauri.app/start/prerequisites/#linux).
+
+**Rust version:** use 1.99.1, the version upstream's CI pins. Rust 1.100 moved the build-script output
+folder, which breaks the `tauri-build` and `ort-sys` versions used here.
 
 Install the JavaScript dependencies (never update the lockfile unless you are changing dependencies):
 
@@ -60,9 +66,12 @@ Or build it by hand from the repository root (add `--features metal` on macOS fo
 `cuda` or `vulkan` elsewhere; add `.exe` to both file names on Windows):
 
 ```bash
-cargo build -p llama-helper --release
+CMAKE_DISABLE_FIND_PACKAGE_OpenSSL=TRUE cargo build -p llama-helper --release
 cp target/release/llama-helper "frontend/src-tauri/binaries/llama-helper-$(rustc -vV | sed -n 's/host: //p')"
 ```
+
+`CMAKE_DISABLE_FIND_PACKAGE_OpenSSL=TRUE` is needed on machines with OpenSSL 4, which the bundled
+llama.cpp does not compile against; the helper never uses HTTPS. `dev-gpu.sh` and `build-gpu.sh` set it.
 
 After that, the normal commands work. Rebuild the sidecar when `llama-helper/` changes.
 
@@ -74,7 +83,8 @@ After that, the normal commands work. Rebuild the sidecar when `llama-helper/` c
 | `pnpm run tauri:build` | Production build with GPU auto-detection |
 | `pnpm run tauri:dev:<feature>` / `tauri:build:<feature>` | Force a feature: `cpu`, `metal`, `coreml`, `cuda`, `vulkan`, `hipblas`, `openblas` |
 | `pnpm run dev` | Next.js UI only at `http://localhost:3118`; every Tauri `invoke` fails in a plain browser |
-| `pnpm run tauri:dev` | Rust logs print to this terminal, `info` and above only; `RUST_LOG` currently has no effect ([logging.md](logging.md), TD-32) |
+
+`tauri:dev` prints Rust logs to its terminal; see [logging.md](logging.md).
 
 Tauri runs `pnpm dev` (port 3118) before `tauri dev`, and `pnpm build` (static export to
 `frontend/out`) before `tauri build`.
@@ -234,7 +244,7 @@ All in `frontend/`.
 |---|---|---|---|
 | `dev-gpu.sh` / `dev-gpu.bat` | GPU detection + debug sidecar + `tauri:dev` | Yes (debug) | Recommended first run. `.sh` is macOS/Linux only |
 | `build-gpu.sh` / `build-gpu.bat` | GPU detection + release sidecar + `tauri:build` | Yes (release) | `.sh` sets `NO_STRIP=true` |
-| `clean_run.sh [log level]` | `pnpm install`, then `tauri dev` with the dev config, no GPU feature | No | macOS/Linux; the log level sets `RUST_LOG`, which has no effect (TD-32) |
+| `clean_run.sh [log level]` | `pnpm install`, then `tauri dev` with the dev config, no GPU feature | No | macOS/Linux; the log level sets `RUST_LOG`, which has no effect (TD-25) |
 | `clean_build.sh [log level]` | Installs CMake via Homebrew if missing, cleans, `pnpm install`, `tauri build` | No | macOS; deletes `src-tauri/target`, which is no longer the build folder (TD-25) |
 | `clean_run_windows.bat` / `clean_build_windows.bat` | `tauri dev` (dev config) / `tauri build` | No | Windows |
 | `build.bat` | Sets environment, then `tauri:dev:vulkan` or `tauri:build:vulkan` | No | Windows |
@@ -254,6 +264,7 @@ All in `frontend/`.
 | "NVIDIA GPU detected but CUDA not installed" | Install the CUDA toolkit or set `CUDA_PATH`; `nvcc --version` must work |
 | "Vulkan detected but missing dependencies" | Set both `VULKAN_SDK` and `BLAS_INCLUDE_DIRS` |
 | Builds but no GPU acceleration | Read the detection lines at the start of the build output; install the SDK, not just the driver; or force a feature (section 4) |
+| Dev app shows `ChunkLoadError: Loading chunk app/layout failed`, or the build fails to fetch `Source Sans 3` | The UI downloads its font from Google at build time and Node 20 gives up on a connection after 250 ms. Set `NODE_OPTIONS=--network-family-autoselection-attempt-timeout=3000` and run again |
 | AppImage fails at runtime with missing symbols | Build with `NO_STRIP=true` (`build-gpu.sh` does this) |
 | Windows: compiler or linker errors | Check the Visual Studio "Desktop development with C++" workload and CMake are installed |
 | macOS: `permission denied` running a script | `chmod +x dev-gpu.sh build-gpu.sh clean_run.sh clean_build.sh` |

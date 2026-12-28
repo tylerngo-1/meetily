@@ -18,6 +18,7 @@ Paths in code references are relative to `frontend/src-tauri/` unless they start
 |---|---|---|
 | SQLite database | `<app data>/meeting_minutes.sqlite` (+ `-wal`, `-shm` while open) | `src/database/manager.rs` |
 | Whisper models | `<app data>/models/ggml-*.bin` | `src/whisper_engine/commands.rs` |
+| Rust logs ([logging.md](../development/logging.md)) | `<app data>/logs/` (release), `<app data>/logs-dev/` (dev) | `src/lib.rs` |
 | Parakeet models | `<app data>/models/parakeet/` | `src/parakeet_engine/commands.rs` |
 | Built-in AI models | `<app data>/models/summary/` | `src/summary/summary_engine/model_manager.rs` |
 | Preference stores (`tauri-plugin-store`) | `<app data>/recording_preferences.json`, `onboarding-status.json` (Rust); `preferences.json`, `analytics.json` (opened from the UI) | `src/audio/recording_preferences.rs`, `src/onboarding.rs`; `frontend/src/components/RecordingSettings.tsx`, `frontend/src/components/AnalyticsProvider.tsx` |
