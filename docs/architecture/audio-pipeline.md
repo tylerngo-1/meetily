@@ -33,13 +33,15 @@ transcription and mixed audio to the recording saver.
 
 | Source | macOS | Windows | Linux |
 |---|---|---|---|
-| Microphone | CPAL input device (`capture/microphone.rs`) | CPAL input device | CPAL input device |
-| System audio | **Core Audio tap** (default; aggregate device + process tap, `capture/core_audio.rs`) or **ScreenCaptureKit** via CPAL (`stream.rs`) | WASAPI **loopback** on the output device (`devices/platform/windows.rs`) | PulseAudio **monitor** source through the ALSA host (`devices/platform/linux.rs`) |
+| Microphone | CPAL input device (`capture/microphone.rs`) | CPAL input device | PulseAudio protocol (`capture/pulse_linux.rs`); ALSA endpoints if no Pulse server is reachable |
+| System audio | **Core Audio tap** (default; aggregate device + process tap, `capture/core_audio.rs`) or **ScreenCaptureKit** via CPAL (`stream.rs`) | WASAPI **loopback** on the output device (`devices/platform/windows.rs`) | PulseAudio protocol, including PipeWire's `pipewire-pulse` (`capture/pulse_linux.rs`): records the output's **monitor** source |
 
 - The macOS backend is chosen in Settings (`AudioBackendSelector.tsx` → `set_audio_backend`;
   config in `capture/backend_config.rs`). No virtual device such as BlackHole is needed.
 - macOS permissions (`frontend/src-tauri/Info.plist`): microphone, screen capture, and audio capture
   (required for Core Audio taps on macOS 14.4+; checked in `permissions.rs`).
+- Linux device lists come from PulseAudio/PipeWire (`capture/pulse_enumerator.rs`). Without a
+  PulseAudio-compatible server there is no system audio, only a few ALSA microphone endpoints.
 - Device discovery and naming: `devices/` (`discovery.rs`, `microphone.rs`, `speakers.rs`,
   `configuration.rs`, `platform/`). Use the words "microphone" and "system", not input/output.
 
@@ -61,7 +63,12 @@ not amplified.
 - **`AudioMixerRingBuffer`** keeps a buffer per source and releases fixed **600 ms windows**
   (28,800 samples at 48 kHz). A window is released as soon as *either* source has a full window; the
   other source is zero-padded. This keeps recording working when only one source has audio, and
-  makes the two sources line up even though they arrive at different rates.
+  makes the two sources line up even though they arrive at different rates. On Linux the buffer
+  aligns the sources by timestamp instead (`add_samples_at`, `extract_aligned`).
+- **`AudioPipeline::emit_mixed_window`** handles each released window: it mixes, advances the
+  recording clock, runs the VAD and sends the mixed audio to the recording saver. The clock call
+  (`RecordingState::record_mixed_samples`) is this fork's addition; without it every note and
+  bookmark is anchored at 0:00.
 - **`ProfessionalAudioMixer::mix_window`** adds microphone and system samples at full level (no
   ducking). If a sample's sum exceeds ±1.0 it is scaled back to ±1.0 to avoid hard clipping.
   Comments in this function mention 70 % system scaling and 50 ms windows; the code does neither (TD-21).
@@ -78,6 +85,9 @@ not amplified.
 - On stop, flush signals (special chunk ids near `u64::MAX`) make the pipeline flush the VAD so the
   last words are transcribed. The loop runs until the channel closes, not until the recording flag
   changes, so no queued audio is lost.
+- `stop_recording` returns a `StopOutcome` (`recording_commands.rs`): `stopped` for the caller that
+  owns the stop, `already_stopping` or `not_active` for any other. Only the `stopped` caller may run the
+  post-stop work (saving the meeting), so stopping from the app and the tray at once saves once.
 
 ## 5. Recording path
 
@@ -104,7 +114,7 @@ not amplified.
 
 ```
 audio/
-├── capture/             microphone.rs, system.rs, core_audio.rs (macOS tap), backend_config.rs
+├── capture/             microphone.rs, system.rs, core_audio.rs (macOS tap), pulse_linux.rs, pulse_enumerator.rs, backend_config.rs
 ├── devices/             discovery.rs, microphone.rs, speakers.rs, configuration.rs, platform/{macos,windows,linux}.rs
 ├── transcription/       engine.rs, provider.rs, whisper_provider.rs, parakeet_provider.rs, worker.rs
 ├── pipeline.rs          AudioCapture (per source), AudioMixerRingBuffer, ProfessionalAudioMixer, AudioPipeline(Manager)
@@ -119,7 +129,6 @@ audio/
 ├── device_monitor.rs, playback_monitor.rs, device_detection.rs, permissions.rs
 ├── level_monitor.rs, simple_level_monitor.rs   settings level meters
 ├── ffmpeg.rs, ffmpeg_mixer.rs, encode.rs, decoder.rs   ffmpeg sidecar, RNNoise flag, encoding/decoding
-├── async_logger.rs, batch_processor.rs   non-blocking logging (unused), metrics batching
 └── buffer_pool.rs, common.rs, constants.rs, diagnostics.rs, hardware_detector.rs, system_detector.rs, ...
 ```
 
@@ -128,11 +137,11 @@ Not compiled (do not edit): `core-old.rs`, `recording_saver_old.rs`, `recording_
 
 ## Debugging
 
-- Audio logs print (`info` and above) in the terminal running `pnpm run tauri:dev`. `RUST_LOG` (e.g.
-  `app_lib::audio=debug`) has no effect until TD-32 is fixed; see [logging.md](../development/logging.md).
-- Per-chunk metrics are batched (`AudioMetricsBatcher`), but nothing reads the summaries yet (TD-34).
-  The pipeline's own summary every 200 chunks or 60 seconds is a `perf_debug!` line, so it does not
-  print today.
+- Dev builds print audio logs (`debug` and above) in the terminal running `pnpm run tauri:dev` and
+  write them to `logs-dev/`; see [logging.md](../development/logging.md).
+- The pipeline logs "Audio pipeline summary" every 60 seconds and once at the end (segments sent,
+  VAD failures, dropped samples, segment lengths). The worker logs "transcription worker final summary".
+  `emitted=0` in the final line means no speech was detected.
 - Watch for `recording-error` events in the UI console. (The UI also listens for
   `chunk-drop-warning`, but nothing in the live Rust code emits it; TD-23.)
 

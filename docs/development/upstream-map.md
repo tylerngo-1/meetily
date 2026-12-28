@@ -5,7 +5,7 @@ When an upstream sync changes one of upstream's doc files, use this map to carry
 file where that content lives now. The sync steps are in
 [local-workflow.md](local-workflow.md#pulling-official-updates).
 
-**Mapped against:** upstream `a2cb62e` (v0.4.1). Update this line after each sync.
+**Mapped against:** upstream `7591fb6` (v0.5.1). Update this line after each sync.
 
 ## How upstream doc changes arrive
 
@@ -13,7 +13,7 @@ file where that content lives now. The sync steps are in
 |---|---|---|
 | **Deleted** (content moved) | Modify/delete conflict; git leaves upstream's new version in the tree | Read upstream's change (`git diff <old-upstream> upstream/main -- <file>`), apply it to the destination below, then `git rm <file>` |
 | **Rewritten** (`CLAUDE.md`, `frontend/README.md`, `frontend/src-tauri/templates/README.md`) | Content conflict | Keep ours (`git checkout --ours <file> && git add <file>`), apply upstream's change to the destination below |
-| **Edited in place** (`README.md`, `CONTRIBUTING.md`, the two bug-report issue templates, `backend/*.md`) | Usually merges; conflicts only where both sides changed the same lines | Accept upstream's text, then re-apply our small edits (listed below) and `git add` |
+| **Edited in place** (`README.md`, `CONTRIBUTING.md`, `backend/*.md`) | Usually merges; conflicts only where both sides changed the same lines | Accept upstream's text, then re-apply our small edits (listed below) and `git add` |
 | **Unchanged** | Merges cleanly | Nothing |
 | Any file, **deleted by upstream** while we kept or edited it | Delete/modify conflict | Usually accept the deletion (`git rm <file>`) after moving anything still true into our docs |
 
@@ -25,6 +25,7 @@ files: decide whether to keep them, merge them into an existing doc, or delete t
 
 | Upstream file | Now lives in | Notes |
 |---|---|---|
+| `AGENTS.md` | Root [AGENTS.md](../../AGENTS.md) | Upstream has its own since v0.5.0, for its repository. Keep ours; carry over only rules that are true for this fork |
 | `CLAUDE.md` | Root [AGENTS.md](../../AGENTS.md), [frontend/src-tauri/AGENTS.md](../../frontend/src-tauri/AGENTS.md), [frontend/src/AGENTS.md](../../frontend/src/AGENTS.md), [docs/architecture/](../architecture/) | Our `CLAUDE.md` contains only `@AGENTS.md`; never take upstream's content into it. Rules and commands → root `AGENTS.md`; Rust patterns → `src-tauri/AGENTS.md`; UI patterns → `src/AGENTS.md`; audio, transcription and summary internals → the matching `architecture/` file; "Common Development Tasks" → [recipes.md](recipes.md) |
 | `docs/architecture.md` | [architecture/overview.md](../architecture/overview.md) | Expanded; diagrams and component descriptions kept |
 | `docs/BUILDING.md` | [building.md](building.md) | Prerequisites → §1, scripts → §7, production builds → §6 |
@@ -42,9 +43,9 @@ files: decide whether to keep them, merge them into an existing doc, or delete t
 | `README.md` | Same file | Ours changes only links to moved docs and images. After a sync, check that no link points to a deleted or moved file |
 | Images in `docs/` (all 29 `*.png`, `*.gif`, `*.jpg`) | `docs/images/` (`architecture/`, `branding/`, `demos/`, `screenshots/`) | Moved with `git mv` (git detects all as renames), so git follows edits to existing images. New upstream images arrive in `docs/`: move them into `docs/images/` and fix the links |
 | `CONTRIBUTING.md` | Same file | Ours adds a fork note at the top |
-| `.github/ISSUE_TEMPLATE/bug_report.md`, `.github/issue_template.md` | Same files | Ours replaces the "Browser" field with desktop-app environment fields |
+| `.github/ISSUE_TEMPLATE/*.yml` | Same files | Upstream replaced the `.md` templates in v0.5.0; take upstream's version |
 | `backend/README.md`, `backend/API_DOCUMENTATION.md`, `backend/SCRIPTS_DOCUMENTATION.md` | Same files | Ours changes only links to moved docs |
-| `PRIVACY_POLICY.md`, `LICENSE.md`, `.github/pull_request_template.md`, `.github/ISSUE_TEMPLATE/documentation.md`, `.github/ISSUE_TEMPLATE/feature_request.md`, `backend/whisper-custom/server/README.md` | Same files | Unchanged; take upstream's version |
+| `PRIVACY_POLICY.md`, `LICENSE.md`, `.github/pull_request_template.md`, `scripts/install-linux.sh` (installs upstream's Linux release), `backend/whisper-custom/server/README.md` | Same files | Unchanged; take upstream's version |
 
 Fork-only docs (no upstream counterpart): `AGENTS.md` files, `docs/README.md`, `docs/architecture/*`
 except `overview.md`, `docs/development/*`, `docs/plans/*`.

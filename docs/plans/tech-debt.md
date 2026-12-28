@@ -1,6 +1,7 @@
 # Tech Debt
 
-**Status:** Living list · **Last verified:** 2026-10-30 against `main` (`edafd89`: upstream v0.4.1 `a2cb62e` plus fork commits)
+**Status:** Living list · **Last verified:** 2026-12-28 for TD-18, TD-21, TD-32 and TD-34 against upstream v0.5.1 (`7591fb6`) plus fork
+commits; all other items 2026-10-30 against v0.4.1 (`a2cb62e`)
 
 This file lists known problems in code, tooling and build scripts. These are not doc problems: the
 docs describe how things work today, and this file records what should change. Fix each item on
@@ -22,10 +23,10 @@ or hides bugs. **Low** = cleanup.
   initial findings, then add lint to the verification steps in `AGENTS.md`.
 
 ### TD-02 · Frontend tests need `bun`, which is not declared anywhere · Medium
-- **Evidence:** All 11 files in `frontend/tests/` import `bun:test`. `package.json` has no `test`
+- **Evidence:** All 20 files in `frontend/tests/` import `bun:test`. `package.json` has no `test`
   script and does not list `bun`. Only `@types/bun` (1.3.14) is a dev dependency.
 - **Impact:** `pnpm test` does not exist, and tests fail on machines without `bun`.
-- **Current workaround:** `npx bun@1.3.14 test` from `frontend/` (48 tests pass).
+- **Current workaround:** `npx bun@1.3.14 test` from `frontend/` (103 tests pass).
 - **Fix:** Add `"test": "bun test"` and document installing `bun`, or move to a runner that
   installs via pnpm.
 
@@ -99,6 +100,7 @@ or hides bugs. **Low** = cleanup.
   called by any script or workflow. None of `clean_*` or `build.bat` build the `llama-helper` sidecar (TD-09).
   `llama-helper/Cargo.toml` has a `[profile.release]` section (LTO, `opt-level = "s"`) that Cargo
   ignores, because profiles are only read from the workspace root `Cargo.toml`.
+  `clean_run.sh` and `clean_build.sh` export their log-level argument as `RUST_LOG`, which the app does not read.
 - **Fix:** Correct the paths; delete `build_backup.bat` and `package-app.sh` if nobody uses them;
   move the `llama-helper` profile to the root as `[profile.release.package.llama-helper]` or delete it.
 
@@ -221,19 +223,7 @@ These files are not compiled (verified against the compiler's dependency file fo
   `api/api.rs` (1383), `audio/import.rs` (1323).
 - The old plan's "20+ TODOs" were almost all in the dead `audio_v2/`; only 4 TODO/FIXME remain
   in compiled code.
-- No dependency audit has been done. Known: `tauri-plugin-log` is a dependency but never
-  registered; `ffmpeg-sidecar` tracks a git `branch = "main"` (pinned only by `Cargo.lock`).
-
-### TD-18 · Transcript text is logged at `info` level · Low
-- **Evidence:** `whisper_engine/whisper_engine.rs` logs `Transcription #N result: '...'` and
-  `Cleaned repetitive transcription ...`; `audio/transcription/worker.rs` logs
-  `Worker N transcription result: text='...'`. All at `info`, which stays enabled in release builds
-  (`log::set_max_level(LevelFilter::Info)` in `lib.rs`).
-- **Impact:** Logs go to stderr only (`env_logger`; `tauri-plugin-log` is a dependency but never
-  initialized, so no log file is written). Meeting content therefore shows up in terminal output,
-  the Windows debug console (`toggle_console`), and any output users paste into bug reports.
-- **Fix:** Move these lines to `perf_debug!` (compiled out in release), or log only text length and
-  segment counts. Decide separately whether to wire up `tauri-plugin-log` or remove the dependency.
+- No dependency audit has been done. Known: `ffmpeg-sidecar` tracks a git `branch = "main"` (pinned only by `Cargo.lock`).
 
 ### TD-19 · Leftover HTTP client for the archived backend in `api/api.rs` · Low
 - **Evidence:** `APP_SERVER_URL = "http://localhost:5167"` and `make_api_request` are never called;
@@ -274,22 +264,3 @@ These files are not compiled (verified against the compiler's dependency file fo
   gets the keys. `install_local.sh` backups also contain them.
 - **Fix:** Move keys to the OS keychain (e.g. the `keyring` crate) with a migration that copies and
   then clears the columns.
-
-### TD-32 · `RUST_LOG` is ignored; debug logs never print · Medium
-- **Evidence:** `main.rs` calls `std::env::set_var("RUST_LOG", "info")` before `env_logger::init()`,
-  and `run()` in `lib.rs` calls `log::set_max_level(log::LevelFilter::Info)`. On Windows,
-  `console_utils::show_console` calls `env_logger::init()` a second time when it allocates a
-  console, which panics according to `env_logger`'s documentation (not reproduced here).
-- **Impact:** `RUST_LOG=debug`, module filters and `clean_run.sh debug` do nothing; every
-  `perf_debug!`/`perf_trace!` line is invisible even in dev, so hot-path debugging has no output.
-- **Fix:** Set `RUST_LOG=info` only when it is unset, remove the `set_max_level` cap (or derive it
-  from the filter), and use `try_init()` in `show_console`. Then update `logging.md`, the root
-  `AGENTS.md` and `building.md`.
-
-### TD-34 · Audio metric summaries are collected but never used · Low
-- **Evidence:** `audio/pipeline.rs` feeds every chunk to `AudioMetricsBatcher`
-  (`audio/batch_processor.rs`), which stores a summary every 50 chunks or 5 seconds in a `Vec`.
-  Nothing calls `get_summaries` or `clear_summaries`. The `async_*!` macros in
-  `audio/async_logger.rs` are also unused.
-- **Impact:** Work per chunk and a list that grows for the whole recording, with no output.
-- **Fix:** Log the summaries at `debug` (after TD-32) and clear them, or remove the batcher.

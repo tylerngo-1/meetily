@@ -21,7 +21,7 @@ Do not run `pnpm run lint`: there is no ESLint config and it opens an interactiv
 ```bash
 cd frontend
 npx tsc --noEmit                                      # type check
-npx bun@1.3.14 test                                   # all tests (11 files, 48 tests)
+npx bun@1.3.14 test                                   # all tests (20 files, 103 tests)
 npx bun@1.3.14 test tests/lib/format-duration.test.ts # one file
 ```
 
@@ -42,7 +42,7 @@ cargo test --lib
 ```
 
 - **Known failure:** `audio::device_detection::tests::test_builtin_mic_detection` (TD-03); the rest
-  pass (245 passed, 3 ignored when last counted). Any other failure is new.
+  pass (330 passed, 3 ignored when last counted). Any other failure is new.
 - Tests are unit tests inside the modules (`#[cfg(test)]`); there are no integration tests.
   `tests/fixtures/he_aac_48k_5s.m4a` is used by the decoder tests in `src/audio/decoder.rs`.
 - The first build downloads `ffmpeg` and needs the `llama-helper` sidecar in `binaries/`
@@ -101,7 +101,7 @@ initialization errors.
 - **Developer tools** (dev builds only; release builds do not enable them): right-click →
   Inspect, or `Cmd+Option+I` on macOS, `Ctrl+Shift+I` on Windows and Linux. Frontend
   `console.*` output and failed `invoke` calls show up here.
-- **Rust logs** go to the terminal that runs `pnpm run tauri:dev`, `info` and above only; `RUST_LOG`
-  currently has no effect. See [logging.md](logging.md).
+- **Rust logs** go to the terminal that runs `pnpm run tauri:dev` (`debug` and above) and to
+  `logs-dev/` in the dev app's data folder. See [logging.md](logging.md).
 - **`pnpm run dev`** serves only the UI in a browser; every `invoke` fails there, so it is useful for
   layout work only.
